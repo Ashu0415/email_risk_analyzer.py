@@ -1,0 +1,92 @@
+import re
+
+# Keywords commonly used in phishing and social engineering emails
+URGENT_KEYWORDS = [
+    "urgent", "immediately", "action required", "account suspended",
+    "verify your account", "24 hours", "unauthorized login", "final warning",
+    "security alert", "limited time", "act now"
+]
+
+SENSITIVE_KEYWORDS = [
+    "password", "credit card", "ssn", "social security", "bank account",
+    "pin", "otp", "one-time password", "login credentials", "cvv",
+    "billing information", "update payment"
+]
+
+SUSPICIOUS_DOMAINS = [
+    "bit.ly", "tinyurl.com", "goo.gl", "t.co", "ow.ly", "is.gd", "buff.ly"
+]
+
+def analyze_email(subject, body):
+    """Scans email subject and body for phishing indicators and returns risk details."""
+    full_text = f"{subject} {body}".lower()
+    flags = []
+    risk_score = 0
+
+    # 1. Check for urgent or threatening language
+    found_urgent = [kw for kw in URGENT_KEYWORDS if kw in full_text]
+    if found_urgent:
+        risk_score += len(found_urgent) * 2
+        flags.append(f"Urgent/threatening language detected: {', '.join(found_urgent)}")
+
+    # 2. Check for requests for sensitive information
+    found_sensitive = [kw for kw in SENSITIVE_KEYWORDS if kw in full_text]
+    if found_sensitive:
+        risk_score += len(found_sensitive) * 3
+        flags.append(f"Requests sensitive data: {', '.join(found_sensitive)}")
+
+    # 3. Extract and inspect URLs
+    urls = re.findall(r"https?://[^\s<>\"']+", body)
+    for url in urls:
+        url_lower = url.lower()
+        # Flag unencrypted HTTP links
+        if url_lower.startswith("http://"):
+            risk_score += 2
+            flags.append(f"Unencrypted HTTP link found: {url}")
+        # Flag raw IP address URLs (e.g., http://192.168.1.1/login)
+        if re.search(r"https?://\d{1,3}(?:\.\d{1,3}){3}", url_lower):
+            risk_score += 4
+            flags.append(f"Suspicious IP-based URL detected: {url}")
+        # Flag URL shorteners hiding the true destination
+        if any(shortener in url_lower for shortener in SUSPICIOUS_DOMAINS):
+            risk_score += 3
+            flags.append(f"Shortened URL hiding destination: {url}")
+
+    # Determine overall risk classification
+    if risk_score >= 6:
+        risk_level = "HIGH RISK (Likely Phishing)"
+    elif risk_score >= 3:
+        risk_level = "MEDIUM RISK (Suspicious)"
+    else:
+        risk_level = "LOW RISK (Appears Safe)"
+
+    return risk_level, risk_score, flags
+
+def main():
+    print("=== Email Risk Analyzer ===")
+    subject = input("Enter Email Subject: ").strip()
+    print("Enter Email Body (type 'END' on a new line when finished):")
+
+    body_lines = []
+    while True:
+        line = input()
+        if line.strip().upper() == "END":
+            break
+        body_lines.append(line)
+
+    body = "\n".join(body_lines)
+    risk_level, score, flags = analyze_email(subject, body)
+
+    print("\n--- Analysis Report ---")
+    print(f"Risk Level : {risk_level}")
+    print(f"Risk Score : {score}")
+
+    if flags:
+        print("Flags Raised:")
+        for flag in flags:
+            print(f"  - {flag}")
+    else:
+        print("No suspicious patterns detected.")
+
+if __name__ == "__main__":
+    main()
